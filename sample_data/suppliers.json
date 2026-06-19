@@ -1,0 +1,17 @@
+[
+  {
+    "company_name": "Kopano Industrial Supplies",
+    "risk_profile": "Low",
+    "notes": "Complete required documents, strong platform activity, and normal public presence."
+  },
+  {
+    "company_name": "Moyo Facilities Group",
+    "risk_profile": "Medium",
+    "notes": "Expiring documents, unreadable insurance text, moderate platform activity, and missing website."
+  },
+  {
+    "company_name": "Naledi Rapid Logistics",
+    "risk_profile": "High",
+    "notes": "Missing and expired documents, weaker platform activity, limited public footprint, and demo adverse flag."
+  }
+]
