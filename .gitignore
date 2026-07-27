@@ -8,3 +8,6 @@ __pycache__/
 *.err
 risk_check.db
 dashboard-*.png
+.env
+.env.*
+!.env.example
