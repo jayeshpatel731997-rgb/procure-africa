@@ -1,8 +1,9 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.models import PlatformActivity, PublicInformation, Supplier, SupplierDocument
+from app.models.enums import DocumentProcessingStatus, SupplierStatus
 
 
 def _doc(
@@ -12,41 +13,34 @@ def _doc(
     text: str | None = None,
     extracted_name: str | None = None,
 ) -> SupplierDocument:
-    expiry_date = None if expires_in_days is None else date.today() + timedelta(days=expires_in_days)
+    expires_at = None if expires_in_days is None else date.today() + timedelta(days=expires_in_days)
     label = document_type.replace("_", "-")
+    extracted_text = (
+        text if text is not None else f"{supplier_name} {document_type.replace('_', ' ')} compliance evidence."
+    )
     return SupplierDocument(
         document_type=document_type,
-        file_name=f"{supplier_name.lower().replace(' ', '-')}-{label}.txt",
-        storage_uri=f"s3://future-procure-africa-demo/{supplier_name.lower().replace(' ', '-')}/{label}.txt",
+        filename=f"{supplier_name.lower().replace(' ', '-')}-{label}.txt",
+        source=f"s3://future-procure-africa-demo/{supplier_name.lower().replace(' ', '-')}/{label}.txt",
+        uploaded_at=datetime.now(UTC),
         issued_date=date.today() - timedelta(days=180),
-        expiry_date=expiry_date,
-        text_content=text if text is not None else f"{supplier_name} {document_type.replace('_', ' ')} compliance evidence.",
+        expires_at=expires_at,
+        extracted_text=extracted_text,
         extracted_supplier_name=extracted_name or supplier_name,
+        processing_status=(
+            DocumentProcessingStatus.COMPLETED.value
+            if extracted_text.strip()
+            else DocumentProcessingStatus.NEEDS_REVIEW.value
+        ),
     )
 
 
-def seed_demo_data(db: Session) -> None:
-    existing_demo_suppliers = (
-        db.query(Supplier)
-        .filter(
-            Supplier.company_name.in_(
-                [
-                    "Kopano Industrial Supplies",
-                    "Moyo Facilities Group",
-                    "Naledi Rapid Logistics",
-                ]
-            )
-        )
-        .all()
-    )
-    for supplier in existing_demo_suppliers:
-        db.delete(supplier)
-    if existing_demo_suppliers:
-        db.commit()
-
+def _demo_suppliers() -> list[Supplier]:
     low = Supplier(
-        company_name="Kopano Industrial Supplies",
-        industry_category="Industrial supplies",
+        name="Kopano Industrial Supplies",
+        country="South Africa",
+        category="Industrial supplies",
+        status=SupplierStatus.ACTIVE.value,
         location="Johannesburg, South Africa",
         years_in_operation=12,
         profile_completeness=88,
@@ -75,8 +69,10 @@ def seed_demo_data(db: Session) -> None:
     )
 
     medium = Supplier(
-        company_name="Moyo Facilities Group",
-        industry_category="Facilities management",
+        name="Moyo Facilities Group",
+        country="South Africa",
+        category="Facilities management",
+        status=SupplierStatus.ACTIVE.value,
         location="Durban, South Africa",
         years_in_operation=4,
         profile_completeness=82,
@@ -104,8 +100,10 @@ def seed_demo_data(db: Session) -> None:
     )
 
     high = Supplier(
-        company_name="Naledi Rapid Logistics",
-        industry_category="Logistics",
+        name="Naledi Rapid Logistics",
+        country="Botswana",
+        category="Logistics",
+        status=SupplierStatus.ACTIVE.value,
         location="Gaborone, Botswana",
         years_in_operation=3,
         profile_completeness=72,
@@ -113,7 +111,12 @@ def seed_demo_data(db: Session) -> None:
             _doc("company_registration", "Naledi Rapid Logistics", 365),
             _doc("tax_certificate", "Naledi Rapid Logistics", -10, text="Naledi tax evidence"),
             _doc("bbbee_certificate", "Naledi Rapid Logistics", 45),
-            _doc("banking_confirmation_letter", "Naledi Rapid Logistics", 30, extracted_name="Naledi Logistics CC"),
+            _doc(
+                "banking_confirmation_letter",
+                "Naledi Rapid Logistics",
+                30,
+                extracted_name="Naledi Logistics CC",
+            ),
         ],
         platform_activity=PlatformActivity(
             supplier_rating=3.2,
@@ -127,9 +130,23 @@ def seed_demo_data(db: Session) -> None:
             linkedin_url=None,
             public_news_mentions_count=0,
             adverse_information_flag=True,
-            notes="Demo adverse flag with a limited public footprint; real implementation would link supporting public evidence.",
+            notes=(
+                "Demo adverse flag with a limited public footprint; real implementation would link "
+                "supporting public evidence."
+            ),
         ),
     )
+    return [low, medium, high]
 
-    db.add_all([low, medium, high])
-    db.commit()
+
+def seed_demo_data(db: Session) -> None:
+    demo_suppliers = _demo_suppliers()
+    demo_names = [supplier.name for supplier in demo_suppliers]
+    existing_names = {
+        name
+        for (name,) in db.query(Supplier.name).filter(Supplier.name.in_(demo_names)).all()
+    }
+    missing_suppliers = [supplier for supplier in demo_suppliers if supplier.name not in existing_names]
+    if missing_suppliers:
+        db.add_all(missing_suppliers)
+        db.commit()

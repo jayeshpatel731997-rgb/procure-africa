@@ -51,7 +51,7 @@ def validate_documents(
             )
             continue
 
-        text = (document.text_content or "").strip()
+        text = (document.extracted_text or "").strip()
         if not text:
             checks.append(
                 {
@@ -59,20 +59,20 @@ def validate_documents(
                     "status": "warning",
                     "message": f"{label} has no readable extracted text.",
                     "severity": "medium",
-                    "evidence": {"file_name": document.file_name, "check": "empty_text"},
+                    "evidence": {"file_name": document.filename, "check": "empty_text"},
                 }
             )
 
-        if document.expiry_date:
-            days_to_expiry = (document.expiry_date - current_date).days
+        if document.expires_at:
+            days_to_expiry = (document.expires_at - current_date).days
             if days_to_expiry < 0:
                 checks.append(
                     {
                         "document_type": document_type,
                         "status": "expired",
-                        "message": f"{label} expired on {document.expiry_date.isoformat()}.",
+                        "message": f"{label} expired on {document.expires_at.isoformat()}.",
                         "severity": "high",
-                        "evidence": {"file_name": document.file_name, "expiry_date": document.expiry_date.isoformat()},
+                        "evidence": {"file_name": document.filename, "expiry_date": document.expires_at.isoformat()},
                     }
                 )
             elif days_to_expiry <= 90:
@@ -84,8 +84,8 @@ def validate_documents(
                         "message": f"{label} expires within {window} days.",
                         "severity": "medium" if window == 60 else "low",
                         "evidence": {
-                            "file_name": document.file_name,
-                            "expiry_date": document.expiry_date.isoformat(),
+                            "file_name": document.filename,
+                            "expiry_date": document.expires_at.isoformat(),
                             "days_to_expiry": days_to_expiry,
                         },
                     }
@@ -102,7 +102,7 @@ def validate_documents(
                     "evidence": {
                         "profile_name": supplier_name,
                         "extracted_supplier_name": document.extracted_supplier_name,
-                        "file_name": document.file_name,
+                        "file_name": document.filename,
                     },
                 }
             )
@@ -115,8 +115,8 @@ def validate_documents(
                     "message": f"{label} appears valid for the current demo checks.",
                     "severity": "none",
                     "evidence": {
-                        "file_name": document.file_name,
-                        "expiry_date": document.expiry_date.isoformat() if document.expiry_date else None,
+                        "file_name": document.filename,
+                        "expiry_date": document.expires_at.isoformat() if document.expires_at else None,
                     },
                 }
             )
@@ -126,10 +126,10 @@ def validate_documents(
             checks.append(
                 {
                     "document_type": document.document_type,
-                    "status": "valid" if (document.text_content or "").strip() else "warning",
+                    "status": "valid" if (document.extracted_text or "").strip() else "warning",
                     "message": f"{DOCUMENT_LABELS.get(document.document_type, 'Other document')} recorded.",
-                    "severity": "none" if (document.text_content or "").strip() else "low",
-                    "evidence": {"file_name": document.file_name, "required": False},
+                    "severity": "none" if (document.extracted_text or "").strip() else "low",
+                    "evidence": {"file_name": document.filename, "required": False},
                 }
             )
 

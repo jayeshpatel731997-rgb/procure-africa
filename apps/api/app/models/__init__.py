@@ -1,15 +1,33 @@
 from app.models.entities import (
+    AgentMemory,
+    Approval,
+    AuditLog,
+    Evidence,
+    Outcome,
     PlatformActivity,
     PublicInformation,
+    Recommendation,
+    RiskAssessment,
     RiskReport,
     Supplier,
     SupplierDocument,
+    SupplierEvent,
+    event_evidence,
 )
 
 __all__ = [
+    "AgentMemory",
+    "Approval",
+    "AuditLog",
+    "Evidence",
+    "Outcome",
     "PlatformActivity",
     "PublicInformation",
+    "Recommendation",
+    "RiskAssessment",
     "RiskReport",
     "Supplier",
     "SupplierDocument",
+    "SupplierEvent",
+    "event_evidence",
 ]

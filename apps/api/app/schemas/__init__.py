@@ -7,6 +7,18 @@ from app.schemas.supplier import (
     SupplierDocumentRead,
     SupplierSummary,
 )
+from app.schemas.v2 import (
+    AgentMemoryRead,
+    ApprovalRead,
+    AuditLogRead,
+    EvidenceRead,
+    OutcomeRead,
+    RecommendationRead,
+    RiskAssessmentRead,
+    SupplierDocumentV2Read,
+    SupplierEventRead,
+    SupplierV2Read,
+)
 
 __all__ = [
     "DocumentCheck",
@@ -16,4 +28,14 @@ __all__ = [
     "SupplierDetail",
     "SupplierDocumentRead",
     "SupplierSummary",
+    "AgentMemoryRead",
+    "ApprovalRead",
+    "AuditLogRead",
+    "EvidenceRead",
+    "OutcomeRead",
+    "RecommendationRead",
+    "RiskAssessmentRead",
+    "SupplierDocumentV2Read",
+    "SupplierEventRead",
+    "SupplierV2Read",
 ]

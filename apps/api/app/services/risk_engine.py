@@ -29,7 +29,7 @@ def run_risk_assessment(
     today: date | None = None,
     summary_provider: AISummaryProvider | None = None,
 ) -> RiskReport:
-    document_checks = validate_documents(supplier.documents, supplier.company_name, today=today)
+    document_checks = validate_documents(supplier.documents, supplier.name, today=today)
     platform = supplier.platform_activity
     public = supplier.public_information
 
@@ -161,7 +161,7 @@ def run_risk_assessment(
     category = risk_category(score)
     recommendation = recommendation_for(category, indicators)
     findings = {
-        "supplier_name": supplier.company_name,
+        "supplier_name": supplier.name,
         "risk_score": score,
         "risk_category": category,
         "score_breakdown": breakdown,

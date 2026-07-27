@@ -4,7 +4,9 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, selectinload
 
-from app.database import Base, SessionLocal, engine, get_db
+from app.config import get_settings
+from app.database import SessionLocal, get_db
+from app.db_migrate import ensure_database_ready
 from app.models import RiskReport, Supplier
 from app.schemas import RiskReportRead, SupplierDetail, SupplierSummary
 from app.seed import seed_demo_data
@@ -12,9 +14,12 @@ from app.services.risk_engine import run_risk_assessment
 
 
 def initialise_database() -> None:
-    Base.metadata.create_all(bind=engine)
-    with SessionLocal() as db:
-        seed_demo_data(db)
+    settings = get_settings()
+    if settings.auto_migrate:
+        ensure_database_ready(settings.database_url)
+    if settings.demo_seed_enabled:
+        with SessionLocal() as db:
+            seed_demo_data(db)
 
 
 @asynccontextmanager
@@ -47,8 +52,8 @@ def supplier_summary(supplier: Supplier) -> SupplierSummary:
     latest = supplier.risk_reports[0] if supplier.risk_reports else None
     return SupplierSummary(
         id=supplier.id,
-        company_name=supplier.company_name,
-        industry_category=supplier.industry_category,
+        company_name=supplier.name,
+        industry_category=supplier.category,
         location=supplier.location,
         years_in_operation=supplier.years_in_operation,
         profile_completeness=supplier.profile_completeness,
@@ -64,7 +69,7 @@ def health() -> dict[str, str]:
 
 @app.get("/suppliers", response_model=list[SupplierSummary])
 def list_suppliers(db: Session = Depends(get_db)):
-    suppliers = supplier_query(db).order_by(Supplier.company_name).all()
+    suppliers = supplier_query(db).order_by(Supplier.name).all()
     return [supplier_summary(supplier) for supplier in suppliers]
 
 

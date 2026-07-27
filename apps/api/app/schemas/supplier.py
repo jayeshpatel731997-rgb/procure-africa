@@ -1,19 +1,19 @@
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class SupplierDocumentRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: int
     document_type: str
-    file_name: str
-    storage_uri: str
+    file_name: str = Field(validation_alias=AliasChoices("filename", "file_name"))
+    storage_uri: str = Field(validation_alias=AliasChoices("source", "storage_uri"))
     issued_date: date | None
-    expiry_date: date | None
-    text_content: str | None
+    expiry_date: date | None = Field(validation_alias=AliasChoices("expires_at", "expiry_date"))
+    text_content: str | None = Field(validation_alias=AliasChoices("extracted_text", "text_content"))
     extracted_supplier_name: str | None
 
 
@@ -38,11 +38,11 @@ class PublicInformationRead(BaseModel):
 
 
 class SupplierSummary(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: int
-    company_name: str
-    industry_category: str
+    company_name: str = Field(validation_alias=AliasChoices("name", "company_name"))
+    industry_category: str = Field(validation_alias=AliasChoices("category", "industry_category"))
     location: str
     years_in_operation: int
     profile_completeness: float
