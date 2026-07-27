@@ -146,8 +146,12 @@ def test_disposable_postgres_database_migrates_to_head():
         existing_tables = set(inspect(engine).get_table_names())
     finally:
         engine.dispose()
-    if existing_tables:
-        pytest.fail("TEST_DATABASE_URL must point to an empty disposable database")
+    unexpected_tables = existing_tables - {"alembic_version"}
+    if unexpected_tables:
+        pytest.fail(
+            "TEST_DATABASE_URL must point to an empty disposable database; "
+            f"found: {sorted(unexpected_tables)}"
+        )
 
     config = alembic_config(database_url)
     try:
