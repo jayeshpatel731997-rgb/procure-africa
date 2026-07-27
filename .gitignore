@@ -6,6 +6,7 @@ __pycache__/
 .cache/
 .mypy_cache/
 .ruff_cache/
+.playwright-cli/
 *.pyc
 *.log
 *.err

@@ -4,7 +4,9 @@ import {
   Building2,
   CheckCircle2,
   Clock3,
+  Download,
   ExternalLink,
+  Files,
   FileWarning,
   Globe2,
   RefreshCw,
@@ -35,13 +37,23 @@ function formatDocumentType(type) {
     .join(" ");
 }
 
+function formatDate(value) {
+  if (!value) return "Not recorded";
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(
+    new Date(`${value}T00:00:00`)
+  );
+}
+
 function App() {
   const [suppliers, setSuppliers] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [supplier, setSupplier] = useState(null);
   const [report, setReport] = useState(null);
+  const [documentStatuses, setDocumentStatuses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
   const [running, setRunning] = useState(false);
+  const [exporting, setExporting] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -57,15 +69,19 @@ function App() {
   useEffect(() => {
     if (!selectedId) return;
     setError("");
+    setDocumentsLoading(true);
     Promise.all([
       api(`/suppliers/${selectedId}`),
       api(`/suppliers/${selectedId}/risk-report/latest`).catch(() => null),
+      api(`/suppliers/${selectedId}/documents/status`),
     ])
-      .then(([supplierData, reportData]) => {
+      .then(([supplierData, reportData, statusData]) => {
         setSupplier(supplierData);
         setReport(reportData);
+        setDocumentStatuses(statusData);
       })
-      .catch((err) => setError(err.message));
+      .catch((err) => setError(err.message))
+      .finally(() => setDocumentsLoading(false));
   }, [selectedId]);
 
   const documentFindings = useMemo(() => {
@@ -82,11 +98,44 @@ function App() {
       const nextReport = await api(`/suppliers/${selectedId}/risk-check`, { method: "POST" });
       setReport(nextReport);
       const refreshed = await api("/suppliers");
+      const refreshedStatuses = await api(`/suppliers/${selectedId}/documents/status`);
       setSuppliers(refreshed);
+      setDocumentStatuses(refreshedStatuses);
     } catch (err) {
       setError(err.message);
     } finally {
       setRunning(false);
+    }
+  };
+
+  const exportReport = async (format) => {
+    if (!selectedId || !report) return;
+    setExporting(format);
+    setError("");
+    try {
+      const response = await fetch(
+        `${API_BASE}/suppliers/${selectedId}/risk-report/latest/export?format=${format}`
+      );
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || `Export failed: ${response.status}`);
+      }
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename =
+        disposition.match(/filename="([^"]+)"/)?.[1] ||
+        `supplier-risk-report.${format === "markdown" ? "md" : "json"}`;
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const downloadLink = document.createElement("a");
+      downloadLink.href = blobUrl;
+      downloadLink.download = filename;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExporting("");
     }
   };
 
@@ -129,15 +178,33 @@ function App() {
             <p className="section-label">Buyer dashboard</p>
             <h2>{supplier?.company_name || "Select a supplier"}</h2>
           </div>
-          <button
-            className="run-button"
-            onClick={runRiskCheck}
-            disabled={running || !supplier}
-            aria-live="polite"
-          >
-            {running ? <RefreshCw className="spin" size={18} /> : <ShieldAlert size={18} />}
-            {running ? "Running check" : "Run Risk Check"}
-          </button>
+          <div className="topbar-actions">
+            <button
+              className="export-button"
+              onClick={() => exportReport("json")}
+              disabled={!report || Boolean(exporting)}
+            >
+              <Download size={17} />
+              {exporting === "json" ? "Exporting" : "Export JSON"}
+            </button>
+            <button
+              className="export-button"
+              onClick={() => exportReport("markdown")}
+              disabled={!report || Boolean(exporting)}
+            >
+              <Download size={17} />
+              {exporting === "markdown" ? "Exporting" : "Export Markdown"}
+            </button>
+            <button
+              className="run-button"
+              onClick={runRiskCheck}
+              disabled={running || !supplier}
+              aria-live="polite"
+            >
+              {running ? <RefreshCw className="spin" size={18} /> : <ShieldAlert size={18} />}
+              {running ? "Running check" : "Run Risk Check"}
+            </button>
+          </div>
         </header>
 
         {error && <div className="error-banner">{error}</div>}
@@ -170,6 +237,30 @@ function App() {
               </div>
             </section>
 
+            <section className="panel documents-panel">
+              <div className="panel-heading-row">
+                <div>
+                  <div className="panel-title">
+                    <Files size={18} />
+                    Documents
+                  </div>
+                  <p className="panel-description">
+                    Required evidence, extraction state, expiry status, and grounded snippets.
+                  </p>
+                </div>
+                <span className="document-count">{documentStatuses.length}/6 checks</span>
+              </div>
+              {documentsLoading ? (
+                <EmptyState message="Loading document evidence..." />
+              ) : (
+                <div className="document-status-grid">
+                  {documentStatuses.map((item) => (
+                    <DocumentStatusCard key={item.document_type} item={item} />
+                  ))}
+                </div>
+              )}
+            </section>
+
             <section className="panel findings-panel">
               <div className="panel-title">
                 <AlertTriangle size={18} />
@@ -199,8 +290,21 @@ function App() {
                     documentFindings.map((item, index) => (
                       <div className={`warning-row ${item.status}`} key={`${item.document_type}-${index}`}>
                         <span>{formatDocumentType(item.document_type)}</span>
-                        <strong>{item.status.replace("_", " ")}</strong>
-                        <p>{item.message}</p>
+                        <strong>{item.finding_title || item.status.replace("_", " ")}</strong>
+                        <p>{item.explanation || item.message}</p>
+                        {item.extracted_text_snippet && (
+                          <blockquote className="finding-snippet">{item.extracted_text_snippet}</blockquote>
+                        )}
+                        <div className="finding-source">
+                          <span>Evidence</span>
+                          <code>{item.evidence_source || "Not available"}</code>
+                        </div>
+                        {item.recommended_action && (
+                          <div className="finding-action">
+                            <strong>Recommended action</strong>
+                            <p>{item.recommended_action}</p>
+                          </div>
+                        )}
                       </div>
                     ))
                   ) : (
@@ -286,6 +390,36 @@ function Metric({ label, value }) {
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
+  );
+}
+
+function DocumentStatusCard({ item }) {
+  return (
+    <article className={`document-status-card ${item.status}`}>
+      <div className="document-card-header">
+        <strong>{item.label}</strong>
+        <span className={`status-pill ${item.status}`}>{item.status.replaceAll("_", " ")}</span>
+      </div>
+      <dl className="document-metadata">
+        <div>
+          <dt>File</dt>
+          <dd>{item.filename || "Not provided"}</dd>
+        </div>
+        <div>
+          <dt>Expiry</dt>
+          <dd>{formatDate(item.expires_at)}</dd>
+        </div>
+        <div>
+          <dt>Extraction</dt>
+          <dd>{item.extraction_status?.replaceAll("_", " ") || "Not available"}</dd>
+        </div>
+      </dl>
+      {item.evidence_snippet ? (
+        <blockquote className="evidence-snippet">{item.evidence_snippet}</blockquote>
+      ) : (
+        <p className="document-no-evidence">No extracted evidence snippet available.</p>
+      )}
+    </article>
   );
 }
 
