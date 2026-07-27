@@ -18,6 +18,7 @@ V2_TABLES = {
     "risk_assessments",
     "supplier_events",
 }
+HEAD_REVISION = "0003_phase_2_document_workflow"
 
 
 def sqlite_url(path) -> str:
@@ -40,7 +41,7 @@ def test_fresh_sqlite_database_migrates_to_head(tmp_path):
     engine = create_engine(database_url)
     try:
         inspector = inspect(engine)
-        assert current_revision(database_url) == "0002_procure_africa_2_schema"
+        assert current_revision(database_url) == HEAD_REVISION
         assert V2_TABLES.issubset(set(inspector.get_table_names()))
         assert {column["name"] for column in inspector.get_columns("suppliers")} >= {
             "name",
@@ -51,6 +52,10 @@ def test_fresh_sqlite_database_migrates_to_head(tmp_path):
         event_indexes = {index["name"] for index in inspector.get_indexes("supplier_events")}
         assert "ix_supplier_events_supplier_status" in event_indexes
         assert "ix_supplier_events_severity_detected" in event_indexes
+        assert "extraction_status" in {
+            column["name"] for column in inspector.get_columns("supplier_documents")
+        }
+        assert "document_id" in {column["name"] for column in inspector.get_columns("evidence")}
     finally:
         engine.dispose()
 
@@ -104,7 +109,7 @@ def test_populated_unversioned_v1_database_is_adopted_without_data_loss(tmp_path
         "status": "active",
     }
     assert report_count == 1
-    assert current_revision(database_url) == "0002_procure_africa_2_schema"
+    assert current_revision(database_url) == HEAD_REVISION
 
 
 def test_unknown_unversioned_schema_fails_closed(tmp_path):
@@ -118,6 +123,47 @@ def test_unknown_unversioned_schema_fails_closed(tmp_path):
 
     with pytest.raises(RuntimeError, match="does not exactly match"):
         ensure_database_ready(database_url)
+
+
+def test_phase_2_migration_backfills_extraction_status(tmp_path):
+    database_url = sqlite_url(tmp_path / "phase-2-upgrade.db")
+    config = alembic_config(database_url)
+    command.upgrade(config, "0002_procure_africa_2_schema")
+    engine = create_engine(database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO suppliers "
+                    "(id, name, country, category, status, location, years_in_operation, profile_completeness) "
+                    "VALUES (91, 'Migration Supplier', 'Kenya', 'Agriculture', 'active', "
+                    "'Nairobi, Kenya', 5, 90)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO supplier_documents "
+                    "(id, supplier_id, document_type, filename, source, issued_date, expires_at, "
+                    "extracted_text, extracted_supplier_name, processing_status) "
+                    "VALUES (92, 91, 'tax_certificate', 'tax.txt', 'demo://tax.txt', NULL, NULL, "
+                    "'Readable tax evidence', 'Migration Supplier', 'completed')"
+                )
+            )
+    finally:
+        engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(database_url)
+    try:
+        with engine.connect() as connection:
+            status = connection.execute(
+                text("SELECT extraction_status FROM supplier_documents WHERE id = 92")
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+    assert status == "extracted"
+    assert current_revision(database_url) == HEAD_REVISION
 
 
 def test_sqlite_downgrade_and_reupgrade_on_disposable_database(tmp_path):
@@ -135,7 +181,7 @@ def test_sqlite_downgrade_and_reupgrade_on_disposable_database(tmp_path):
         engine.dispose()
 
     command.upgrade(config, "head")
-    assert current_revision(database_url) == "0002_procure_africa_2_schema"
+    assert current_revision(database_url) == HEAD_REVISION
 
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL is not configured")
@@ -156,6 +202,6 @@ def test_disposable_postgres_database_migrates_to_head():
     config = alembic_config(database_url)
     try:
         command.upgrade(config, "head")
-        assert current_revision(database_url) == "0002_procure_africa_2_schema"
+        assert current_revision(database_url) == HEAD_REVISION
     finally:
         command.downgrade(config, "base")

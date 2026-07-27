@@ -41,6 +41,8 @@ DOCUMENT_KEYS = {
     "expiry_date",
     "text_content",
     "extracted_supplier_name",
+    "processing_status",
+    "extraction_status",
 }
 
 

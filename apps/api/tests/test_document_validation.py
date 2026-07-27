@@ -20,6 +20,9 @@ def test_missing_required_documents_are_flagged():
     missing = [check for check in checks if check["status"] == "missing"]
     assert len(missing) == 5
     assert "company_registration" in {check["document_type"] for check in missing}
+    assert all(check["finding_title"] for check in missing)
+    assert all(check["evidence_source"] == "policy:required_supplier_documents" for check in missing)
+    assert all(check["recommended_action"] for check in missing)
 
 
 def test_expired_document_is_flagged():
@@ -30,6 +33,8 @@ def test_expired_document_is_flagged():
     )
     expired = [check for check in checks if check["status"] == "expired"]
     assert expired[0]["document_type"] == "company_registration"
+    assert expired[0]["severity"] == "high"
+    assert expired[0]["extracted_text_snippet"] == "Readable text"
 
 
 def test_expiring_soon_and_unreadable_text_are_flagged():
