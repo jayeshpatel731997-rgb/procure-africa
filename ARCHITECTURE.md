@@ -2,29 +2,44 @@
 
 ## Purpose
 
-Procure Africa 2.0 evolves the existing buyer-facing risk dashboard into a governed supplier-event investigation and exception-management system. Phase 1 provides the data and migration foundation while preserving the complete v1 behavior.
+Procure Africa 2.0 evolves the existing buyer-facing risk dashboard into a governed supplier-risk investigation system. Phase 2 introduces document intake, deterministic extraction, evidence-linked findings, and portable report exports while preserving v1 behavior.
 
 ## Runtime components
 
-- **Web application:** React and Vite. It currently consumes only the v1 supplier and risk-report endpoints.
+- **Web application:** React and Vite. The supplier workspace shows document coverage, validation evidence, risk results, and JSON/Markdown export controls.
 - **API:** FastAPI with synchronous SQLAlchemy sessions and Pydantic response validation.
-- **System of record:** SQLite for the zero-setup demo, with the same Alembic schema verified against Postgres.
-- **System of intelligence:** The existing deterministic document checks and risk scoring engine. The summary provider receives only structured findings.
-- **System of action:** Phase 1 stores recommendations, approvals, audit records, and outcomes but exposes no execution endpoints.
+- **System of record:** SQLite for the zero-setup demo, with Alembic migrations verified for Postgres compatibility.
+- **Document intelligence:** A constrained extraction interface supports plain text, Markdown, CSV, and embedded text in PDFs. An OCR provider boundary exists, but no OCR service is enabled.
+- **System of intelligence:** Deterministic document validation and risk scoring. The summary provider receives only structured findings and evidence.
+- **System of action:** Recommendations, approvals, audit records, and outcomes exist in the data model, but Phase 2 does not execute external actions.
 
-## Current v1 request flow
+## Phase 2 request flow
 
 ```text
-React dashboard
-  -> FastAPI supplier endpoint
-  -> SQLAlchemy supplier/document/activity records
-  -> deterministic document validation and risk scoring
-  -> grounded summary provider
-  -> persisted RiskReport
-  -> unchanged v1 response schema
+Buyer selects supplier
+  -> document status endpoint returns required-document coverage
+  -> optional multipart upload validates type, name, and size
+  -> deterministic extractor returns text and explicit status
+  -> SupplierDocument and document-linked Evidence are persisted
+  -> buyer runs the unchanged deterministic risk check
+  -> findings cite document/evidence IDs, sources, and safe snippets
+  -> RiskReport is persisted
+  -> buyer exports the latest report as JSON or Markdown
 ```
 
-`RiskReport` remains the v1 aggregate and preserves its JSON evidence snapshot. It is not silently converted into a 2.0 assessment.
+Raw upload bytes are not stored in this demo. The `source` value is a safe demo URI, while extracted text and provenance are stored in the database. Failed extraction remains visible and does not silently become evidence.
+
+## Evidence and explainability boundary
+
+Each document finding includes severity, title, explanation, document type, evidence source, optional extracted-text snippet, and recommended action. When a document exists, the finding can cite both `document_id` and `evidence_id`. Missing-document findings cite the required-document policy rather than fabricating document evidence.
+
+The summary layer can rephrase structured findings, but it is not allowed to invent supplier facts. Document checks and scoring remain deterministic. An OCR placeholder returns no result unless a future reviewed provider is explicitly configured.
+
+## Compatibility boundary
+
+`RiskReport` remains the v1 aggregate. Existing endpoint paths, status codes, scoring weights, bands, and top-level response fields are unchanged. Canonical storage attributes are mapped to legacy names such as `company_name`, `file_name`, `storage_uri`, `expiry_date`, and `text_content` through compatibility schemas.
+
+Phase 2 adds endpoints without making new fields mandatory for existing clients. The web application uses the added document-status and export endpoints while continuing to use the v1 risk-check response.
 
 ## Procure Africa 2.0 closed loop
 
@@ -38,30 +53,18 @@ Evidence
   -> AgentMemory
 ```
 
-The new records are relational and governed:
-
-- An event links to one or more evidence records through `event_evidence`.
-- An assessment belongs to exactly one supplier event.
-- Recommendations belong to assessments and can retain multiple approval decisions.
-- A recommendation has at most one measured outcome.
-- Audit records use entity and actor references without allowing AI output to directly mutate workflow records.
-- Supplier memory always points back to a source entity and confidence value.
-
-## Compatibility boundary
-
-The storage model uses canonical `name`, `category`, `filename`, `source`, `expires_at`, and `extracted_text` fields. The v1 HTTP responses continue to publish `company_name`, `industry_category`, `file_name`, `storage_uri`, `expiry_date`, and `text_content` through explicit compatibility schemas.
-
-The scoring service reads the canonical attributes, but its checks, thresholds, weights, categories, explanations, and recommendations are unchanged. Regression tests lock the three synthetic supplier score ranges and all existing response keys.
+Phase 2 strengthens the first step by linking evidence to its source document. Exception detection and agent-led investigation remain future phases.
 
 ## Database lifecycle
 
 1. An empty database is migrated from `0001_v1_baseline` to Alembic head.
-2. An unversioned database whose table and column fingerprint exactly matches v1 is stamped at the baseline and upgraded.
+2. An exact unversioned v1 database is stamped at the baseline and upgraded.
 3. Any unknown unversioned schema fails closed.
-4. Demo seeding inserts missing suppliers only and never deletes existing history.
+4. `0003_phase_2_document_workflow` adds extraction status and the document/evidence relationship without changing v1 reports.
+5. Demo seeding inserts missing records and evidence without deleting supplier history.
 
-SQLite enables foreign-key enforcement for every connection. The model uses portable JSON with JSONB selected on Postgres, string-backed enums with check constraints, UTC-aware timestamps for new workflow records, and restrictive foreign keys for governed history.
+SQLite enables foreign keys on every connection. Portable JSON becomes JSONB on Postgres. Governed history uses restrictive foreign keys and explicit checks.
 
-## Phase boundaries
+## Deferred production capabilities
 
-Phase 1 includes schema, migrations, internal validation types, compatibility, and tests. Later phases will add document ingestion, deterministic exception rules, restricted agent investigation, policy skills, human approval endpoints and UI, audit timelines, outcome metrics, retrieval, authentication, and role-based authorization.
+Production object storage, malware scanning, OCR, authentication, authorization, sanctions checks, live data feeds, PDF report rendering, and external actions are intentionally out of scope. Their insertion points and controls are described in [docs/phase_2_document_workflow.md](docs/phase_2_document_workflow.md).

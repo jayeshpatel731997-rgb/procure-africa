@@ -1,24 +1,22 @@
-# Demo Script
+# Phase 2 Demo Script
 
 ## Opening
 
-Procure Africa buyers need to assess supplier risk before awarding work, but early due diligence can be slow and inconsistent when documents, platform history, and public signals are reviewed manually.
-
-I built `Procure Africa Risk Check`, a standalone API-first proof of concept that shows how a buyer could run a first-pass supplier risk review without needing access to Procure Africa's production repo or real supplier data.
+Procurement teams need more than a supplier score: they need to see which documents are present, what evidence supports a finding, and what can be shared for review. Procure Africa Phase 2 demonstrates that controlled workflow using synthetic data and no proprietary integrations.
 
 ## Setup
 
-1. Start the backend:
+1. Start the API:
 
-   ```bash
+   ```powershell
    cd apps/api
-   .venv\Scripts\activate
+   .venv\Scripts\Activate.ps1
    uvicorn app.main:app --reload --port 8001
    ```
 
-2. Start the frontend:
+2. Start the web application:
 
-   ```bash
+   ```powershell
    cd apps/web
    npm install
    npm run dev:demo
@@ -26,26 +24,37 @@ I built `Procure Africa Risk Check`, a standalone API-first proof of concept tha
 
 3. Open `http://127.0.0.1:5175`.
 
-## What I Built
+## Buyer walkthrough
 
-- A FastAPI backend with supplier, document, platform activity, public information, and risk report models.
-- A deterministic scoring engine that returns score, category, indicators, positive factors, evidence, recommendation, and grounded AI-style summary.
-- A React/Vite buyer dashboard where the user selects a supplier and clicks `Run Risk Check`.
-- SQLite local persistence, SQLAlchemy models that can move to Postgres, and object-storage-style document URIs for future S3-style storage.
+1. Select `Kopano Industrial Supplies` and point out the six document status cards.
+2. Run the risk check. Show that complete, current documents contribute positive factors while the risk score remains in the locked v1 low-risk band.
+3. Select `Moyo Facilities Group` and run the check.
+4. Open a document warning. Show its severity, evidence source, extracted snippet, and recommended action. Explain that the summary is grounded in these findings.
+5. Select `Naledi Rapid Logistics` and run the check. Contrast policy-backed missing-document findings with document-backed expired findings.
+6. Use `Export JSON` and `Export Markdown`. Explain that both exports contain the same latest persisted report and provenance-friendly findings.
 
-## Walkthrough
+## Optional document intake demonstration
 
-1. Show the supplier list with three fake suppliers: low, medium, and high risk examples.
-2. Select `Kopano Industrial Supplies`.
-3. Click `Run Risk Check`.
-4. Explain that the low-risk supplier has complete documents, strong platform activity, and public presence.
-5. Select `Moyo Facilities Group`.
-6. Click `Run Risk Check`.
-7. Highlight expiring documents, unreadable insurance text, moderate response rate, and missing website.
-8. Select `Naledi Rapid Logistics`.
-9. Click `Run Risk Check`.
-10. Highlight missing/expired documents, weaker platform signals, missing LinkedIn/news evidence, and adverse public information flag.
+Create a small local text file containing synthetic certificate text, then upload it through the API:
 
-## Closing Message
+```powershell
+curl.exe -X POST `
+  -F "document_type=other_compliance_document" `
+  -F "file=@sample-document.txt;type=text/plain" `
+  http://127.0.0.1:8001/suppliers/1/documents
+```
 
-This proof of concept demonstrates how Procure Africa could add an integration-ready due diligence API that supports buyer decision-making while keeping final approval, document authenticity checks, and adverse-information review with procurement professionals.
+Refresh the supplier. The document appears with an explicit extraction result and linked evidence. Raw bytes are not retained in this demo.
+
+## Control narrative
+
+- File extension, content type, filename, and 2 MB size limit are checked before processing.
+- Plain text extraction is deterministic. PDFs use embedded text only; blank/scanned PDFs are marked for fallback/manual review.
+- The OCR provider is intentionally unavailable, so the demo never suggests OCR succeeded when it did not.
+- Missing documents cite policy requirements. Existing documents cite their stored source and evidence ID.
+- AI-style summarization can explain recorded findings but cannot create unsupported supplier facts.
+- No email, purchase-order change, supplier suspension, transaction, or other external action is executed.
+
+## Closing message
+
+Phase 2 makes supplier risk review more explainable and portable: buyers can see coverage, trace findings to evidence, run the unchanged risk assessment, and export the report. Production storage, malware scanning, OCR, identity controls, live verification sources, and governed action workflows remain deliberate future integrations.

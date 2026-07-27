@@ -1,29 +1,31 @@
 # Procure Africa Risk Check
 
-Procure Africa is a locally demoable, synthetic-data supplier-risk system. The original internship proof of concept remains available at the `v1-poc` tag. The current Phase 1 branch adds the governed data foundation for Procure Africa 2.0 without changing the v1 scoring method, API contract, or React dashboard.
+Procure Africa is a locally demoable, synthetic-data supplier-risk system. The original internship proof of concept remains available at the `v1-poc` tag. Phase 2 adds a controlled supplier-document workflow while preserving the v1 scoring method and response contract.
 
 ## Current capabilities
 
-- FastAPI and SQLAlchemy backend with SQLite as the default database.
-- React/Vite buyer dashboard.
-- Explainable deterministic supplier-risk scoring across documents, supplier profile, platform activity, and public information.
-- Grounded deterministic summaries that only use structured scoring findings.
+- FastAPI and SQLAlchemy backend with SQLite by default and Postgres-compatible Alembic migrations.
+- React/Vite buyer dashboard with supplier selection, document status cards, evidence-linked findings, and report export.
+- Explainable deterministic risk scoring across documents, supplier profile, platform activity, and public information.
+- Demo-safe intake for text, Markdown, CSV, and text-based PDF documents up to 2 MB.
+- Deterministic text extraction with explicit `extracted`, `fallback_used`, and `failed` outcomes.
+- Document evidence linked relationally to validation findings.
+- JSON and Markdown exports of the latest supplier risk report.
+- Grounded summaries that only use structured scoring findings.
 - Three synthetic suppliers demonstrating low, medium, and high risk.
-- Alembic migrations that support fresh databases and exact unversioned v1 databases.
-- Postgres-compatible evidence, event, assessment, recommendation, approval, audit, outcome, and memory models.
 
-Phase 1 does not expose 2.0 workflow endpoints. Authentication, ingestion, exception detection, agent investigation, and approval UI remain later phases.
+Phase 2 deliberately excludes production OCR, cloud object storage, authentication, sanctions checks, live web scraping, and external actions. See [the Phase 2 workflow guide](docs/phase_2_document_workflow.md) for the boundary and extension points.
 
 ## Repository structure
 
 ```text
 apps/api        FastAPI backend, SQLAlchemy models, Alembic migrations, tests
 apps/web        React/Vite buyer dashboard
-docs            Methodology, demo script, roadmap, integration plan
+docs            Methodology, demo script, roadmap, and implementation notes
 sample_data     Synthetic supplier examples
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) and [DATA_MODEL.md](DATA_MODEL.md) for the Phase 1 design.
+See [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), and [docs/demo_script.md](docs/demo_script.md) for the current design and walkthrough.
 
 ## Quick local demo
 
@@ -37,7 +39,7 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8001
 ```
 
-SQLite is the default. On startup, the application safely migrates an empty database or an exact v1 schema and inserts any missing demo suppliers. It does not delete existing suppliers or risk reports.
+SQLite is the default. Startup safely migrates an empty database or an exact v1 schema and inserts missing demo suppliers without deleting existing history.
 
 In another terminal:
 
@@ -47,9 +49,11 @@ npm install
 npm run dev:demo
 ```
 
-Open `http://127.0.0.1:5175`. The API runs at `http://127.0.0.1:8001`.
+Open `http://127.0.0.1:5175`. Select a supplier, review the six document status cards, run a risk check, inspect evidence snippets, and export the report as JSON or Markdown.
 
-## Existing v1 API contract
+## API
+
+The existing v1 contract remains available:
 
 - `GET /health`
 - `GET /suppliers`
@@ -57,7 +61,16 @@ Open `http://127.0.0.1:5175`. The API runs at `http://127.0.0.1:8001`.
 - `POST /suppliers/{supplier_id}/risk-check`
 - `GET /suppliers/{supplier_id}/risk-report/latest`
 
-Legacy response names such as `company_name`, `industry_category`, `file_name`, `storage_uri`, `expiry_date`, and `text_content` are preserved by compatibility schemas.
+Phase 2 adds:
+
+- `GET /suppliers/{supplier_id}/documents/status`
+- `POST /suppliers/{supplier_id}/documents`
+- `GET /suppliers/{supplier_id}/risk-report/latest/export?format=json`
+- `GET /suppliers/{supplier_id}/risk-report/latest/export?format=markdown`
+
+The upload endpoint accepts multipart fields `document_type` and `file`. Supported extensions are `.txt`, `.md`, `.csv`, and `.pdf`. Raw file bytes are not retained in Phase 2; extracted text, provenance, processing status, and an audit record are persisted.
+
+Legacy response names such as `company_name`, `industry_category`, `file_name`, `storage_uri`, `expiry_date`, and `text_content` remain available through compatibility schemas.
 
 ## Database configuration
 
@@ -68,28 +81,16 @@ Legacy response names such as `company_name`, `industry_category`, `file_name`, 
 | `DEMO_SEED_ENABLED` | `true` for SQLite | Insert missing synthetic suppliers |
 | `TEST_DATABASE_URL` | unset | Empty disposable Postgres database used by migration tests |
 
-For an explicit migration or revision check:
+For explicit migration checks:
 
 ```powershell
 cd apps/api
 .venv\Scripts\python.exe -m app.db_migrate upgrade
 .venv\Scripts\python.exe -m app.db_migrate current
+.venv\Scripts\alembic.exe check
 ```
 
-An unversioned database is adopted only when its tables and columns exactly match the verified v1 baseline. Any other unknown schema fails closed and requires review.
-
-## Optional Postgres verification
-
-Copy `.env.example` to a local `.env`, change the local-only password, and start the optional service:
-
-```powershell
-docker compose --profile postgres up -d
-$env:TEST_DATABASE_URL="postgresql+psycopg://procure_africa:<local-password>@127.0.0.1:5433/procure_africa_test"
-cd apps/api
-.venv\Scripts\python.exe -m pytest
-```
-
-`TEST_DATABASE_URL` must identify an empty disposable database. The Postgres migration test refuses to touch a database containing tables and downgrades it to an empty schema after the test.
+An unversioned database is adopted only when its tables and columns exactly match the verified v1 baseline. Any other unknown schema fails closed.
 
 ## Verification
 
@@ -101,12 +102,11 @@ cd ../web
 npm run build
 ```
 
-The scoring methodology remains documented in [docs/methodology.md](docs/methodology.md). Phase 1 intentionally does not change any scoring weights or bands.
+The scoring methodology in [docs/methodology.md](docs/methodology.md) is unchanged. Migration `0003_phase_2_document_workflow` adds extraction status and the document-to-evidence link; it does not alter scoring weights or bands.
 
 ## Migration and rollback safety
 
 - Back up any database containing retained data before upgrading.
-- The v1 schema is represented by Alembic revision `0001_v1_baseline`.
-- The Phase 1 schema is revision `0002_procure_africa_2_schema`.
-- Downgrade is tested only for disposable development databases because it drops all 2.0 records.
-- For retained data, prefer a reviewed forward-fix migration instead of downgrade.
+- `0001_v1_baseline` represents v1, `0002_procure_africa_2_schema` represents Phase 1, and `0003_phase_2_document_workflow` represents Phase 2.
+- Downgrades are intended only for disposable development databases because earlier downgrades can remove 2.0 records.
+- For retained data, use a reviewed forward-fix migration.
