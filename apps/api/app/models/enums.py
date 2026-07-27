@@ -21,6 +21,12 @@ class DocumentProcessingStatus(StringEnum):
     FAILED = "failed"
 
 
+class ExtractionStatus(StringEnum):
+    EXTRACTED = "extracted"
+    FALLBACK_USED = "fallback_used"
+    FAILED = "failed"
+
+
 class EventSeverity(StringEnum):
     LOW = "low"
     MEDIUM = "medium"

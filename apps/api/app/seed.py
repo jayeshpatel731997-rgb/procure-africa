@@ -1,9 +1,10 @@
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import PlatformActivity, PublicInformation, Supplier, SupplierDocument
-from app.models.enums import DocumentProcessingStatus, SupplierStatus
+from app.models.enums import DocumentProcessingStatus, ExtractionStatus, SupplierStatus
+from app.services.document_evidence import ensure_supplier_document_evidence
 
 
 def _doc(
@@ -31,6 +32,11 @@ def _doc(
             DocumentProcessingStatus.COMPLETED.value
             if extracted_text.strip()
             else DocumentProcessingStatus.NEEDS_REVIEW.value
+        ),
+        extraction_status=(
+            ExtractionStatus.EXTRACTED.value
+            if extracted_text.strip()
+            else ExtractionStatus.FALLBACK_USED.value
         ),
     )
 
@@ -149,4 +155,17 @@ def seed_demo_data(db: Session) -> None:
     missing_suppliers = [supplier for supplier in demo_suppliers if supplier.name not in existing_names]
     if missing_suppliers:
         db.add_all(missing_suppliers)
+        db.flush()
+
+    persisted_suppliers = (
+        db.query(Supplier)
+        .options(selectinload(Supplier.documents).selectinload(SupplierDocument.evidence_items))
+        .filter(Supplier.name.in_(demo_names))
+        .all()
+    )
+    evidence_created = False
+    for supplier in persisted_suppliers:
+        evidence_created = bool(ensure_supplier_document_evidence(db, supplier)) or evidence_created
+
+    if missing_suppliers or evidence_created:
         db.commit()

@@ -15,6 +15,8 @@ class SupplierDocumentRead(BaseModel):
     expiry_date: date | None = Field(validation_alias=AliasChoices("expires_at", "expiry_date"))
     text_content: str | None = Field(validation_alias=AliasChoices("extracted_text", "text_content"))
     extracted_supplier_name: str | None
+    processing_status: str | None = None
+    extraction_status: str | None = None
 
 
 class PlatformActivityRead(BaseModel):

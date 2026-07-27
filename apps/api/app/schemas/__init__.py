@@ -1,3 +1,4 @@
+from app.schemas.document import DocumentFindingRead, DocumentIntakeRead, DocumentStatusRead
 from app.schemas.supplier import (
     DocumentCheck,
     PlatformActivityRead,
@@ -21,6 +22,9 @@ from app.schemas.v2 import (
 )
 
 __all__ = [
+    "DocumentFindingRead",
+    "DocumentIntakeRead",
+    "DocumentStatusRead",
     "DocumentCheck",
     "PlatformActivityRead",
     "PublicInformationRead",

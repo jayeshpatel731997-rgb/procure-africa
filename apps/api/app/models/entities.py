@@ -23,6 +23,7 @@ from app.models.enums import (
     ActorType,
     ApprovalDecision,
     DocumentProcessingStatus,
+    ExtractionStatus,
     EventSeverity,
     EventStatus,
     RecommendationStatus,
@@ -70,7 +71,7 @@ class Supplier(Base):
     industry_category = synonym("category")
 
     documents: Mapped[list["SupplierDocument"]] = relationship(
-        back_populates="supplier", cascade="all, delete-orphan"
+        back_populates="supplier", cascade="all, delete-orphan", order_by="SupplierDocument.id"
     )
     platform_activity: Mapped["PlatformActivity"] = relationship(
         back_populates="supplier", uselist=False, cascade="all, delete-orphan"
@@ -94,6 +95,10 @@ class SupplierDocument(Base):
             "processing_status IN ('pending', 'processing', 'completed', 'needs_review', 'failed')",
             name="ck_supplier_documents_processing_status",
         ),
+        CheckConstraint(
+            "extraction_status IN ('extracted', 'fallback_used', 'failed')",
+            name="ck_supplier_documents_extraction_status",
+        ),
         Index("ix_supplier_documents_supplier_status", "supplier_id", "processing_status"),
         Index("ix_supplier_documents_expires_at", "expires_at"),
     )
@@ -111,6 +116,9 @@ class SupplierDocument(Base):
     processing_status: Mapped[str] = mapped_column(
         String(30), nullable=False, default=DocumentProcessingStatus.PENDING.value
     )
+    extraction_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default=ExtractionStatus.FALLBACK_USED.value
+    )
 
     file_name = synonym("filename")
     storage_uri = synonym("source")
@@ -118,6 +126,7 @@ class SupplierDocument(Base):
     text_content = synonym("extracted_text")
 
     supplier: Mapped[Supplier] = relationship(back_populates="documents")
+    evidence_items: Mapped[list["Evidence"]] = relationship(back_populates="document")
 
 
 class PlatformActivity(Base):
@@ -176,6 +185,9 @@ class Evidence(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id", ondelete="RESTRICT"), nullable=False)
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("supplier_documents.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
     source_type: Mapped[str] = mapped_column(String(80), nullable=False)
     source_reference: Mapped[str] = mapped_column(String(500), nullable=False)
     evidence_text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -185,6 +197,7 @@ class Evidence(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     supplier: Mapped[Supplier] = relationship(back_populates="evidence_items")
+    document: Mapped[SupplierDocument | None] = relationship(back_populates="evidence_items")
     events: Mapped[list["SupplierEvent"]] = relationship(
         secondary=event_evidence, back_populates="evidence"
     )

@@ -7,6 +7,7 @@ from app.models.enums import (
     ActorType,
     ApprovalDecision,
     DocumentProcessingStatus,
+    ExtractionStatus,
     EventSeverity,
     EventStatus,
     RecommendationStatus,
@@ -37,11 +38,13 @@ class SupplierDocumentV2Read(ORMReadModel):
     expires_at: date | None
     extracted_text: str | None
     processing_status: DocumentProcessingStatus
+    extraction_status: ExtractionStatus
 
 
 class EvidenceRead(ORMReadModel):
     id: int
     supplier_id: int
+    document_id: int | None
     source_type: str
     source_reference: str
     evidence_text: str
