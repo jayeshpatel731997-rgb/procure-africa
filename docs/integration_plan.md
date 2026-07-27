@@ -1,39 +1,46 @@
 # Integration Plan
 
-## API Boundary
+## Stable v1 boundary
 
-Procure Africa can integrate by calling the FastAPI service as a supplier risk microservice:
+The current FastAPI contract remains available for existing dashboard consumers:
 
-- `GET /suppliers`: list suppliers available for risk review.
-- `GET /suppliers/{id}`: return profile, documents, activity, and public information.
-- `POST /suppliers/{id}/risk-check`: run and persist a new report.
-- `GET /suppliers/{id}/risk-report/latest`: fetch the latest explainable report.
+- `GET /suppliers`
+- `GET /suppliers/{id}`
+- `POST /suppliers/{id}/risk-check`
+- `GET /suppliers/{id}/risk-report/latest`
 
-In production, `GET /suppliers` and `GET /suppliers/{id}` could be backed by Procure Africa platform data rather than local seed data.
+Phase 1 changes canonical database names but preserves the legacy JSON field names through Pydantic compatibility schemas. New 2.0 records are internal until their workflows are implemented and versioned.
 
-## Database
+## Database integration
 
-The prototype uses SQLite for local speed. The SQLAlchemy model layer is Postgres-ready: set `DATABASE_URL` to a Postgres connection string and add a migration tool such as Alembic before production use.
+SQLite remains the local demo default. Alembic revisions create the same logical schema on Postgres using JSONB for structured values. A database containing the exact unversioned v1 schema can be safely adopted; an unknown schema fails closed.
 
-## Storage
+Production-like environments should:
 
-Documents use `storage_uri` fields rather than embedding files in the database. Local demo values are shaped like object-storage URIs so they can later point to S3-compatible storage.
+1. Back up retained data.
+2. Set `DATABASE_URL` without committing credentials.
+3. Run `python -m app.db_migrate upgrade` as an explicit release step.
+4. Start the API with `AUTO_MIGRATE=false` and `DEMO_SEED_ENABLED=false`.
+5. Verify the Alembic revision with `python -m app.db_migrate current`.
 
-## AI Provider
+## Future workflow APIs
 
-The AI summary provider is an interface. Current behavior uses deterministic fallback text. Future provider implementation should:
+Later phases should add versioned interfaces in dependency order:
 
-- Accept only structured findings produced by the scoring engine.
-- Return summaries with no invented evidence.
-- Store prompt/version metadata for auditability.
-- Fail closed to deterministic fallback when the provider is unavailable.
+1. Document upload and processing status.
+2. Evidence and deterministic supplier events.
+3. One-event-at-a-time investigation and structured assessment.
+4. Recommendation and human approval workflow.
+5. Audit timeline, outcome capture, metrics, and memory retrieval.
 
-## Security and Governance
+Every write endpoint must validate input, enforce role permissions, record an audit entry, and prevent raw LLM text from directly changing governed state.
 
-Production integration should add:
+## Storage and intelligence providers
 
-- Authentication and authorization.
-- Audit logs for risk checks.
-- Source links for public information.
-- Buyer-visible disclaimer that results are decision support, not automated approval.
-- Data retention controls for supplier documents and reports.
+Document `source` values remain URI-compatible for future S3, Azure Blob Storage, or equivalent object storage. Phase 2 will define safe upload handling and extraction provenance.
+
+The current summary provider interface remains grounded in deterministic findings. A later `LLMProvider` abstraction must validate structured output, store model and prompt-version metadata, cite evidence IDs, and fall back safely when a provider fails.
+
+## Security boundary
+
+No phase may permit an agent to send email, modify a purchase order, create a financial transaction, suspend a supplier, or terminate a supplier without an authenticated and auditable human approval path.

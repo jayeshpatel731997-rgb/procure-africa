@@ -1,88 +1,112 @@
 # Procure Africa Risk Check
 
-Standalone API-first proof-of-concept for an AI-assisted supplier due diligence workflow.
+Procure Africa is a locally demoable, synthetic-data supplier-risk system. The original internship proof of concept remains available at the `v1-poc` tag. The current Phase 1 branch adds the governed data foundation for Procure Africa 2.0 without changing the v1 scoring method, API contract, or React dashboard.
 
-The demo lets a buyer select a supplier, run a deterministic risk check, and receive an explainable supplier risk assessment based on supplier documents, profile data, platform activity, and public information. It uses fake demo data only.
+## Current capabilities
 
-## Project Structure
+- FastAPI and SQLAlchemy backend with SQLite as the default database.
+- React/Vite buyer dashboard.
+- Explainable deterministic supplier-risk scoring across documents, supplier profile, platform activity, and public information.
+- Grounded deterministic summaries that only use structured scoring findings.
+- Three synthetic suppliers demonstrating low, medium, and high risk.
+- Alembic migrations that support fresh databases and exact unversioned v1 databases.
+- Postgres-compatible evidence, event, assessment, recommendation, approval, audit, outcome, and memory models.
+
+Phase 1 does not expose 2.0 workflow endpoints. Authentication, ingestion, exception detection, agent investigation, and approval UI remain later phases.
+
+## Repository structure
 
 ```text
-apps/api        FastAPI backend, SQLite persistence, scoring engine, tests
+apps/api        FastAPI backend, SQLAlchemy models, Alembic migrations, tests
 apps/web        React/Vite buyer dashboard
 docs            Methodology, demo script, roadmap, integration plan
-sample_data     Local fake supplier/document examples
+sample_data     Synthetic supplier examples
 ```
 
-## Quick Demo Setup
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [DATA_MODEL.md](DATA_MODEL.md) for the Phase 1 design.
 
-In this workspace, the backend virtual environment has already been created at `apps/api/.venv`.
+## Quick local demo
 
-```bash
+Python 3.11 or newer and Node.js are required.
+
+```powershell
 cd apps/api
-.venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8001
 ```
 
-API runs at `http://127.0.0.1:8001`.
+SQLite is the default. On startup, the application safely migrates an empty database or an exact v1 schema and inserts any missing demo suppliers. It does not delete existing suppliers or risk reports.
 
-In a second terminal:
+In another terminal:
 
-```bash
+```powershell
 cd apps/web
 npm install
 npm run dev:demo
 ```
 
-Dashboard runs at `http://127.0.0.1:5175`.
+Open `http://127.0.0.1:5175`. The API runs at `http://127.0.0.1:8001`.
 
-If you are setting this up on a fresh machine and `.venv` does not exist, create it first with Python 3.11+:
+## Existing v1 API contract
 
-```bash
-cd apps/api
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r requirements.txt
-```
-
-Useful endpoints:
-
+- `GET /health`
 - `GET /suppliers`
 - `GET /suppliers/{supplier_id}`
 - `POST /suppliers/{supplier_id}/risk-check`
 - `GET /suppliers/{supplier_id}/risk-report/latest`
 
-## Optional Default Ports
+Legacy response names such as `company_name`, `industry_category`, `file_name`, `storage_uri`, `expiry_date`, and `text_content` are preserved by compatibility schemas.
 
-If port `8000` is available and you want the conventional FastAPI port:
+## Database configuration
 
-```bash
+| Variable | Local default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./risk_check.db` | Application database |
+| `AUTO_MIGRATE` | `true` for SQLite | Safely upgrade on application startup |
+| `DEMO_SEED_ENABLED` | `true` for SQLite | Insert missing synthetic suppliers |
+| `TEST_DATABASE_URL` | unset | Empty disposable Postgres database used by migration tests |
+
+For an explicit migration or revision check:
+
+```powershell
 cd apps/api
-.venv\Scripts\activate
-uvicorn app.main:app --reload
+.venv\Scripts\python.exe -m app.db_migrate upgrade
+.venv\Scripts\python.exe -m app.db_migrate current
 ```
 
-Then point the frontend at that backend:
+An unversioned database is adopted only when its tables and columns exactly match the verified v1 baseline. Any other unknown schema fails closed and requires review.
 
-```bash
-cd apps/web
-set VITE_API_BASE_URL=http://127.0.0.1:8000&& npm run dev
-```
+## Optional Postgres verification
 
-## Tests
+Copy `.env.example` to a local `.env`, change the local-only password, and start the optional service:
 
-```bash
+```powershell
+docker compose --profile postgres up -d
+$env:TEST_DATABASE_URL="postgresql+psycopg://procure_africa:<local-password>@127.0.0.1:5433/procure_africa_test"
 cd apps/api
-python -m pytest
+.venv\Scripts\python.exe -m pytest
 ```
 
-## Demo Notes
+`TEST_DATABASE_URL` must identify an empty disposable database. The Postgres migration test refuses to touch a database containing tables and downgrades it to an empty schema after the test.
 
-- SQLite is used locally via `DATABASE_URL=sqlite:///./risk_check.db`.
-- The model layer uses SQLAlchemy and can be pointed at Postgres later with a Postgres `DATABASE_URL`.
-- Document storage is represented with `storage_uri` values shaped like future S3/object-storage paths.
-- The AI summary provider is interface-based. If no API key is present, deterministic fallback text is used so the demo always works.
-- The AI summary must only summarize structured findings already produced by the scoring engine.
+## Verification
 
-## What This Is Not
+```powershell
+cd apps/api
+.venv\Scripts\python.exe -m pytest
 
-This prototype does not use real Procure Africa data, sanctions databases, real-time monitoring, automated approvals, or complex ML.
+cd ../web
+npm run build
+```
+
+The scoring methodology remains documented in [docs/methodology.md](docs/methodology.md). Phase 1 intentionally does not change any scoring weights or bands.
+
+## Migration and rollback safety
+
+- Back up any database containing retained data before upgrading.
+- The v1 schema is represented by Alembic revision `0001_v1_baseline`.
+- The Phase 1 schema is revision `0002_procure_africa_2_schema`.
+- Downgrade is tested only for disposable development databases because it drops all 2.0 records.
+- For retained data, prefer a reviewed forward-fix migration instead of downgrade.
